@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crm-integration-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: crm-integration-service
+  template:
+    metadata:
+      labels:
+        app: crm-integration-service
+    spec:
+      containers:
+        - name: crm-integration-service
+          image: crm-integration-service:local
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: crm-integration-service-env
+          volumeMounts:
+            - name: salesforce-signing
+              mountPath: /root/.secrets/crm-integration-service
+              readOnly: true
+      volumes:
+        - name: salesforce-signing
+          secret:
+            secretName: crm-salesforce-signing
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crm-integration-service
+spec:
+  selector:
+    app: crm-integration-service
+  ports:
+    - port: 8080
+      targetPort: 8080
