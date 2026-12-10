@@ -1,0 +1,28 @@
+services:
+  record-service:
+    build: ../record-service
+    ports:
+      - "127.0.0.1:8081:8081"
+    env_file: ./record.env
+
+  crm-integration-service:
+    build: ../crm-integration-service
+    env_file: ./crm.env
+
+  angular-app:
+    build: ../angular-app
+    ports:
+      - "127.0.0.1:4200:4200"
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: record_service
+      MYSQL_USER: record_app
+      MYSQL_PASSWORD: local-record-password
+      MYSQL_ROOT_PASSWORD: local-root-password
+    volumes:
+      - mysql-data:/var/lib/mysql
+
+volumes:
+  mysql-data:
