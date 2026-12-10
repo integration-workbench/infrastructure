@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: record-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: record-service
+  template:
+    metadata:
+      labels:
+        app: record-service
+    spec:
+      containers:
+        - name: record-service
+          image: record-service:local
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - secretRef:
+                name: record-service-env
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: record-service
+spec:
+  selector:
+    app: record-service
+  ports:
+    - port: 8081
+      targetPort: 8081
