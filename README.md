@@ -1,6 +1,6 @@
 # Integration Workbench Infrastructure
 
-Run Integration Workbench locally with Docker Compose. The stack builds Angular, Record Service, and CRM Integration Service from sibling checkouts and runs MySQL 8.4 with a persistent volume.
+Run Integration Workbench locally with Docker Compose or [Docker Desktop Kubernetes](#run-with-local-kubernetes). The stack builds Angular, Record Service, and CRM Integration Service from sibling checkouts and runs MySQL 8.4 with a persistent volume.
 
 ## Prerequisites
 
@@ -103,5 +103,59 @@ docker compose down
 ```
 
 `docker compose down` keeps the `mysql-data` volume. This Compose project has its own database volume, so a fresh stack can show an empty contact list even if your standalone Record Service database already has records.
+
+## Run with local Kubernetes
+
+Use Windows PowerShell and Docker Desktop in Linux container mode. The launcher builds the three application images in Docker Desktop's `desktop-linux` context and deploys the stack to the `default` namespace of the local `docker-desktop` Kubernetes cluster.
+
+### Create the cluster
+
+1. Open the Kubernetes view in Docker Desktop and choose **Create cluster**. On versions with the Kubernetes options under **Settings → Kubernetes**, select **Enable Kubernetes**.
+2. Choose **kubeadm** as the provisioner, create the cluster or apply the settings, and wait for the single node to start. [Docker Desktop Kubernetes setup](https://docs.docker.com/desktop/use-desktop/kubernetes/)
+3. Check that `docker-desktop` reports `Ready`.
+
+```powershell
+kubectl --context docker-desktop get nodes
+```
+
+### Prepare the local files
+
+Follow [Clone the repositories](#clone-the-repositories) and [Configure the services](#configure-the-services) above. The Kubernetes launcher uses the same `record.env` and `crm.env` files.
+
+Create `mysql.env` next to `compose.yaml`. Match `MYSQL_USER` and `MYSQL_PASSWORD` to `DB_USERNAME` and `DB_PASSWORD` in `record.env`, and replace the example root password with your own local value.
+
+```dotenv
+MYSQL_DATABASE=record_service
+MYSQL_USER=record_app
+MYSQL_PASSWORD=local-record-password
+MYSQL_ROOT_PASSWORD=replace-with-a-local-root-password
+```
+
+Place your Salesforce signing key and certificate at `%USERPROFILE%\.secrets\crm-integration-service\server.key` and `%USERPROFILE%\.secrets\crm-integration-service\server.crt`. The launcher requires both files and mounts them into the CRM container through a Kubernetes Secret. Keep the signing files outside Git. The three env files are Git-ignored. [CRM configuration](https://github.com/integration-workbench/crm-integration-service#local-configuration)
+
+### Build and start
+
+From the `infrastructure` directory, run the launcher.
+
+```powershell
+.\up-k8s.ps1
+```
+
+The script builds the application images, creates or updates the Kubernetes Secrets, and starts MySQL before the apps. It prints the Angular URL once a contact-list request succeeds through the Angular proxy. Open [http://localhost:14200](http://localhost:14200) and [try an import](#try-an-import) using the Angular buttons.
+
+Use this command to check the workloads and the database claim.
+
+```powershell
+kubectl --context docker-desktop -n default get deployments,pods,services,pvc
+```
+
+### Stop the workloads and keep the data
+
+```powershell
+kubectl --context docker-desktop -n default delete deployment angular-app record-service crm-integration-service mysql --ignore-not-found
+kubectl --context docker-desktop -n default delete service angular-app record-service crm-integration-service mysql --ignore-not-found
+```
+
+Kubernetes stores MySQL data in the `mysql-data` PersistentVolumeClaim, separate from Compose's volume. The commands above preserve that claim, so rerunning `up-k8s.ps1` reuses the same database. The MySQL image uses the env file's passwords at first initialization. Changing `mysql.env` later does not change existing database passwords. Deleting the claim or resetting the cluster can remove the Kubernetes database.
 
 [Integration Workbench overview](https://github.com/integration-workbench)
