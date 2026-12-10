@@ -1,0 +1,8 @@
+services:
+  record-service:
+    build: ../record-service
+    env_file: ./record.env
+
+  crm-integration-service:
+    build: ../crm-integration-service
+    env_file: ./crm.env
