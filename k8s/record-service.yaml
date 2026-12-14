@@ -20,6 +20,14 @@ spec:
           envFrom:
             - secretRef:
                 name: record-service-env
+          readinessProbe:
+            tcpSocket:
+              port: 8081
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
 ---
 apiVersion: v1
 kind: Service
