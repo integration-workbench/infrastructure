@@ -17,6 +17,14 @@ spec:
           image: angular-app:local
           ports:
             - containerPort: 4200
+          readinessProbe:
+            tcpSocket:
+              port: 4200
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "512Mi"
 ---
 apiVersion: v1
 kind: Service
