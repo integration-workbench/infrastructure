@@ -64,13 +64,25 @@ spec:
               value: /var/lib/kafka/data
             - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
               value: "false"
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xmx512m -Xms512m"
+          # Each check starts a JVM, so check often only while Kafka is starting.
+          startupProbe:
+            exec:
+              command:
+                - /opt/kafka/bin/kafka-broker-api-versions.sh
+                - --bootstrap-server
+                - localhost:29092
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 24
           readinessProbe:
             exec:
               command:
                 - /opt/kafka/bin/kafka-broker-api-versions.sh
                 - --bootstrap-server
                 - localhost:29092
-            periodSeconds: 10
+            periodSeconds: 30
             timeoutSeconds: 10
           resources:
             requests:

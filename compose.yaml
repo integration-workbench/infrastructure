@@ -42,13 +42,17 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
       test: [ "CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092" ]
-      interval: 10s
+      # Each check starts a JVM, so check often only while Kafka is starting.
+      start_period: 60s
+      start_interval: 5s
+      interval: 30s
       timeout: 10s
-      retries: 10
+      retries: 3
     mem_limit: 1g
 
 volumes:

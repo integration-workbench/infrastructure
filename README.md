@@ -1,6 +1,6 @@
 # Integration Workbench Infrastructure
 
-Run Integration Workbench locally with Docker Compose or [Docker Desktop Kubernetes](#run-with-local-kubernetes). The stack builds Angular, Record Service, and CRM Integration Service from sibling checkouts and runs MySQL 8.4 with a persistent volume.
+Run Integration Workbench locally with Docker Compose or [Docker Desktop Kubernetes](#run-with-local-kubernetes). The stack builds Angular, Record Service, and CRM Integration Service from sibling checkouts and runs MySQL 8.4 and a single-broker Apache Kafka 4.1, each with a persistent volume.
 
 ## Prerequisites
 
@@ -66,8 +66,42 @@ docker compose ps
 | Record Service | [http://localhost:8081/contacts](http://localhost:8081/contacts) |
 | CRM Integration Service | `http://crm-integration-service:8080` inside Compose |
 | MySQL | `mysql:3306` inside Compose |
+| Kafka | `kafka:19092` inside Compose, `localhost:9092` from the host |
 
-Angular runs its development server and proxies `/contacts` to Record Service. The two host ports bind to loopback, so the browser and Postman can reach them from the host.
+Angular runs its development server and proxies `/contacts` to Record Service. The host ports bind to loopback, so the browser, Postman, and Kafka clients on your computer can reach them from the host.
+
+## Use Kafka
+
+Kafka runs as a single local broker with no encryption or authentication. It is for local development only. It has two listeners because a Kafka client connects to whatever address the broker returns. Containers in Compose use `kafka:19092`, and programs running directly on your computer use `localhost:9092`. Use the address that matches where the client runs.
+
+No application sends or reads Kafka messages yet.
+
+Automatic topic creation is off, so create each topic before an application uses it. Writing to a missing topic fails with `Topic ... not present in metadata`. Kafka creates its own internal topics, such as `__consumer_offsets`, which stores consumer group positions.
+
+Start Kafka on its own and wait for its health check.
+
+```sh
+docker compose up -d --wait kafka
+```
+
+The image includes Kafka's command-line tools. Create, list, write to and read from a topic.
+
+```sh
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic smoke-test
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+docker compose exec kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic smoke-test
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic smoke-test --from-beginning
+```
+
+The producer sends each line you type as a message. Stop the producer and consumer with Ctrl+C. Add `--group <name>` to the consumer to save its position, then check its lag.
+
+```sh
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group <name>
+```
+
+Run these commands from PowerShell. Git Bash rewrites the `/opt/kafka/...` paths unless you set `MSYS_NO_PATHCONV=1`.
+
+Desktop Kafka clients, such as the Confluent plugin for JetBrains IDEs, connect to `localhost:9092` with no authentication.
 
 ## Try an import
 
@@ -102,7 +136,7 @@ docker compose logs -f record-service crm-integration-service
 docker compose down
 ```
 
-`docker compose down` keeps the `mysql-data` volume. This Compose project has its own database volume, so a fresh stack can show an empty contact list even if your standalone Record Service database already has records.
+`docker compose down` keeps the `mysql-data` and `kafka-data` volumes, so topics and messages survive a restart. Avoid `docker compose down -v`, which deletes both volumes. This Compose project has its own database volume, so a fresh stack can show an empty contact list even if your standalone Record Service database already has records.
 
 ## Run with local Kubernetes
 
@@ -141,21 +175,47 @@ From the `infrastructure` directory, run the launcher.
 .\up-k8s.ps1
 ```
 
-The script builds the application images, creates or updates the Kubernetes Secrets, and starts MySQL before the apps. It prints the Angular URL once a contact-list request succeeds through the Angular proxy. Open [http://localhost:14200](http://localhost:14200) and [try an import](#try-an-import) using the Angular buttons.
+The script builds the application images, creates or updates the Kubernetes Secrets, and starts MySQL and then Kafka before the apps. It prints the Angular URL once a contact-list request succeeds through the Angular proxy. Open [http://localhost:14200](http://localhost:14200) and [try an import](#try-an-import) using the Angular buttons.
 
-Use this command to check the workloads and the database claim.
+Use this command to check the workloads and the storage claims.
 
 ```powershell
 kubectl --context docker-desktop -n default get deployments,pods,services,pvc
 ```
 
-### Stop the workloads and keep the data
+### Use Kafka in Kubernetes
+
+The Kubernetes broker uses the same settings as Compose. Pods in the cluster connect to `kafka:19092` through the `kafka` Service. The Service does not publish Kafka outside the cluster.
+
+To connect from your computer, forward port `29092` to the Kafka pod and keep this command running.
 
 ```powershell
-kubectl --context docker-desktop -n default delete deployment angular-app record-service crm-integration-service mysql --ignore-not-found
-kubectl --context docker-desktop -n default delete service angular-app record-service crm-integration-service mysql --ignore-not-found
+kubectl --context docker-desktop -n default port-forward deployment/kafka 29092:29092
 ```
 
-Kubernetes stores MySQL data in the `mysql-data` PersistentVolumeClaim, separate from Compose's volume. The commands above preserve that claim, so rerunning `up-k8s.ps1` reuses the same database. The MySQL image uses the env file's passwords at first initialization. Changing `mysql.env` later does not change existing database passwords. Deleting the claim or resetting the cluster can remove the Kubernetes database.
+Clients on your computer then connect to `localhost:29092`. The port differs from Compose's `9092`, so both brokers can run at the same time. Forward the deployment, not `service/kafka`, because the Service only exposes `19092`. The forward stops when the Kafka pod restarts. Run the command again to reconnect.
+
+Use the command-line tools inside the pod in the same way as with Compose.
+
+```powershell
+kubectl --context docker-desktop -n default exec deployment/kafka -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list
+```
+
+### Stop the workloads and keep the data
+
+From the `infrastructure` directory, run the stop script.
+
+```powershell
+.\down-k8s.ps1
+```
+
+The script deletes the deployments and Services and keeps the storage claims. These commands do the same.
+
+```powershell
+kubectl --context docker-desktop -n default delete deployment angular-app record-service crm-integration-service kafka mysql --ignore-not-found
+kubectl --context docker-desktop -n default delete service angular-app record-service crm-integration-service kafka mysql --ignore-not-found
+```
+
+Kubernetes stores MySQL data in the `mysql-data` PersistentVolumeClaim and Kafka data in the `kafka-data` claim, separate from Compose's volumes. Stopping the workloads preserves both claims, so rerunning `up-k8s.ps1` reuses the same database. The MySQL image uses the env file's passwords at first initialization. Changing `mysql.env` later does not change existing database passwords. Deleting the claim or resetting the cluster can remove the Kubernetes database.
 
 [Integration Workbench overview](https://github.com/integration-workbench)

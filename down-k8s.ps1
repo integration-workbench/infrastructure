@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $kubeOptions = @('--context', 'docker-desktop', '--namespace', 'default')
-$apps = @('angular-app', 'record-service', 'crm-integration-service', 'mysql')
+$apps = @('angular-app', 'record-service', 'crm-integration-service', 'kafka', 'mysql')
 
-# Remove only the workloads and their Services to keep the MySQL data volume.
+# Remove only the workloads and their Services to keep the MySQL and Kafka data volumes.
 kubectl @kubeOptions delete deployment @apps --ignore-not-found
 if ($LASTEXITCODE -ne 0) {
     throw 'Failed to remove the Integration Workbench deployments.'
@@ -13,4 +13,4 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Failed to remove the Integration Workbench services.'
 }
 
-Write-Host 'Integration Workbench is stopped. MySQL data is preserved.'
+Write-Host 'Integration Workbench is stopped. MySQL and Kafka data are preserved.'
