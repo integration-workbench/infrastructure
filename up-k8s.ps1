@@ -45,6 +45,9 @@ try {
     Invoke-Kubectl apply -f k8s/mysql.yaml
     Invoke-Kubectl rollout status deployment/mysql --timeout=180s
 
+    Invoke-Kubectl apply -f k8s/kafka.yaml
+    Invoke-Kubectl rollout status deployment/kafka --timeout=180s
+
     foreach ($app in $apps) {
         $existing = Invoke-Kubectl get "deployment/$app" --ignore-not-found -o name
         Invoke-Kubectl apply -f "k8s/$app.yaml"
